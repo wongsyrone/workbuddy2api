@@ -122,12 +122,28 @@ func (s *Scheduler) runScriptTask(kind taskKind, trigger, name string, commands 
 
 func (s *Scheduler) runScriptTaskContext(ctx context.Context, kind taskKind, trigger, name string, commands [][]string) {
 	if s.cfg.Pool != nil {
+		targets := s.taskAccountFiles()
+		if len(targets) == 0 {
+			s.recordRun(kind, trigger, time.Now(), runTally{skipped: 1, note: "no task accounts"})
+			return
+		}
 		for _, account := range s.cfg.Pool.List() {
 			if s.cfg.Pool.RiskPaused(account.UID) {
 				log.Printf("scheduled %s skipped: token refresh safety pause", name)
 				s.recordRun(kind, trigger, time.Now(), runTally{total: 1, skipped: 1, note: "token refresh safety pause"})
 				return
 			}
+		}
+		for i, args := range commands {
+			var scoped []string
+			for _, arg := range args {
+				if arg == "ALL" {
+					scoped = append(scoped, targets...)
+				} else {
+					scoped = append(scoped, arg)
+				}
+			}
+			commands[i] = scoped
 		}
 	}
 	for i := range commands {
@@ -138,6 +154,18 @@ func (s *Scheduler) runScriptTaskContext(ctx context.Context, kind taskKind, tri
 	s.recordRun(kind, trigger, started, runTally{
 		total: okN + failN, ok: okN, fail: failN, note: note,
 	})
+}
+
+// 脚本仍覆盖冷却账号，但只接收允许参与成长任务的凭证文件。
+func (s *Scheduler) taskAccountFiles() []string {
+	var files []string
+	for _, st := range s.cfg.Pool.List() {
+		a := s.cfg.Pool.AuthByUID(st.UID)
+		if a != nil && !a.SkipTasks && strings.TrimSpace(a.FilePath) != "" {
+			files = append(files, filepath.Base(a.FilePath))
+		}
+	}
+	return files
 }
 
 // RunSchoolNow 立即执行开学季任务（人工入口）。

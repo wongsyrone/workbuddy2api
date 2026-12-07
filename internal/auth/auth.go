@@ -63,6 +63,8 @@ type Auth struct {
 	// （realm 会被 RefreshToken 在锁内改写）。
 	Groups []string
 	Weight float64
+	// SkipTasks 跳过成长任务；转发与按需 token 保活仍然启用。
+	SkipTasks bool
 }
 
 // 手写权重的取值区间：低于 MinWeight 等于「几乎不用」（但仍留一丝机会，与
@@ -389,9 +391,10 @@ func Parse(raw []byte) (*Auth, error) {
 			// 放在 auth 段之外，手写时无需嵌进 auth 对象，降低配置门槛。
 			DeviceToken string `json:"device_token"`
 			// Groups 顶层 groups（嵌套形与扁平形共用）：账号业务分组标签。
-			Groups []string `json:"groups"`
-			Proxy  string   `json:"proxy"`
-			Weight float64  `json:"weight"`
+			Groups    []string `json:"groups"`
+			Proxy     string   `json:"proxy"`
+			Weight    float64  `json:"weight"`
+			SkipTasks bool     `json:"skip_tasks"`
 		}
 		if err := json.Unmarshal(raw, &n); err != nil {
 			return nil, fmt.Errorf("storage_parse_error: %w", err)
@@ -409,6 +412,7 @@ func Parse(raw []byte) (*Auth, error) {
 			ProxyName:    strings.TrimSpace(n.Proxy),
 			Weight:       sanitizeWeight(n.Weight),
 			Groups:       normalizeGroups(n.Groups),
+			SkipTasks:    n.SkipTasks,
 		}
 	} else {
 		var f struct {
@@ -424,6 +428,7 @@ func Parse(raw []byte) (*Auth, error) {
 			Groups       []string `json:"groups"`
 			Proxy        string   `json:"proxy"`
 			Weight       float64  `json:"weight"`
+			SkipTasks    bool     `json:"skip_tasks"`
 		}
 		if err := json.Unmarshal(raw, &f); err != nil {
 			return nil, fmt.Errorf("storage_parse_error: %w", err)
@@ -441,6 +446,7 @@ func Parse(raw []byte) (*Auth, error) {
 			ProxyName:    strings.TrimSpace(f.Proxy),
 			Weight:       sanitizeWeight(f.Weight),
 			Groups:       normalizeGroups(f.Groups),
+			SkipTasks:    f.SkipTasks,
 		}
 	}
 	if strings.TrimSpace(a.AccessToken) == "" {
@@ -494,6 +500,9 @@ func (a *Auth) SaveAtomic() error {
 	}
 	if a.Weight != 0 {
 		doc["weight"] = a.Weight
+	}
+	if a.SkipTasks {
+		doc["skip_tasks"] = true
 	}
 	raw, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {

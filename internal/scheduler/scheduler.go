@@ -608,6 +608,12 @@ func (s *Scheduler) checkinAll(ctx context.Context) ([]CheckinOutcome, error) {
 			out = append(out, oc)
 			continue
 		}
+		if a.SkipTasks {
+			oc.Status, oc.Detail = CheckinSkipped, "skip_tasks"
+			skipN++
+			out = append(out, oc)
+			continue
+		}
 		// D4 门控：realm=global 账号无签到体系/任务中心，直接跳过（不发起任何上游调用，避免风控）。
 		// 经 auth.Realm() 统一判定：逃生门（global.enabled=false）下 global 账号被降级为 cn、
 		// 按 CN 处理——这是 D5 逃生门的刻意语义（纯 CN 部署锁死一切 global），与引用处一致。
@@ -778,6 +784,10 @@ func (s *Scheduler) runActivity(ctx context.Context, trigger string) {
 		}
 		a := s.cfg.Pool.AuthByUID(st.UID)
 		if a == nil || a.AccessTokenValue() == "" {
+			t.skipped++
+			continue
+		}
+		if a.SkipTasks {
 			t.skipped++
 			continue
 		}

@@ -197,6 +197,8 @@ flowchart LR
 
 账号文件顶层还支持 `weight` 乘数：未设置或 `0` 等价于 `1`，选号时钳制到 `0.1..100`，刷新凭证时保留该字段。粘性会话首绑与普通轮换都使用该权重。
 
+账号文件顶层可设置 `"skip_tasks": true`，让网关调度跳过该账号的签到、活跃地图、旅行、开学季和夜猫子任务。该账号仍可用于转发，token 保活继续执行；刷新凭证时保留该字段。
+
 独立的 `signin` / `credit` / `activity` / `trial` 工具也读取配置文件中的 `proxies`。配置路径按 `WB2A_CONFIG`、当前目录 `config.json`、容器 `/app/conf/config.json` 查找。服务端另支持 `WB2A_PROXIES` JSON 环境变量覆盖；独立工具使用文件中的线路表。
 
 刷新 token 收到 HTTP 429 时，账号进入独立的 `refresh_risk` 暂停，等待限制在 5 分钟至 6 小时；恢复后短时间内连续三轮再命中会要求人工复查。暂停期间该账号退出选号与 Go 定时任务；批量 school / cat 脚本会整体跳过，避免脚本绕过保护。`POST /admin/accounts/{uid}/refresh-risk/clear` 专门解除此状态，普通 enable / revive 不会解除它；需开启管理接口，并使用无业务分组限制的运维密钥，操作沿用审计规则。

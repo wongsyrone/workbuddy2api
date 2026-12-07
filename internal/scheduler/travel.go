@@ -102,6 +102,10 @@ func (s *Scheduler) runTravel(ctx context.Context, trigger string) {
 			t.skipped++
 			continue
 		}
+		if a.SkipTasks {
+			t.skipped++
+			continue
+		}
 		if a.IsGlobal() {
 			t.skipped++ // D4 门控：global 无猫猫旅行体系，不发起任何上游调用
 			continue

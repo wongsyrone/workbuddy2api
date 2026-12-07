@@ -205,6 +205,7 @@ func TestTakeRetryTrigger(t *testing.T) {
 func TestDispatchMarksRetryTrigger(t *testing.T) {
 	installFakeExec(t) // 脚本类任务不真拉 python3，Run() 返回 nil
 	s := ledgerScheduler(Config{RetryDelayMinutes: 15, RetryMaxPerDay: 2})
+	s.cfg.Pool.Add(&auth.Auth{UID: "task", AccessToken: "at", FilePath: "workbuddy-task.json"})
 	now := time.Now()
 	if d := s.Ledger().PlanRetry("school", now, time.Millisecond, 2); d.Reason != "" {
 		t.Fatalf("排期失败：%q", d.Reason)
@@ -232,6 +233,7 @@ func TestRunSchoolFailureRecordsNoteAndArmsRetry(t *testing.T) {
 	f := installFakeExec(t)
 	f.err = errors.New("exit status 1")
 	s := ledgerScheduler(Config{RetryDelayMinutes: 15, RetryMaxPerDay: 1})
+	s.cfg.Pool.Add(&auth.Auth{UID: "task", AccessToken: "at", FilePath: "workbuddy-task.json"})
 
 	s.runSchool(triggerSchedule)
 
@@ -411,6 +413,7 @@ func TestLedgerPersistsAcrossSchedulers(t *testing.T) {
 	cfg := Config{LedgerFile: path, RetryDelayMinutes: 15, RetryMaxPerDay: 2}
 
 	s1 := ledgerScheduler(cfg)
+	s1.cfg.Pool.Add(&auth.Auth{UID: "task", AccessToken: "at", FilePath: "workbuddy-task.json"})
 	s1.runSchool(triggerSchedule)
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("台账应已落盘：%v", err)
