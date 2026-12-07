@@ -1010,10 +1010,10 @@ func (s *Scheduler) markRewardClaimed(uid string) {
 	s.rewardClaimed[uid] = travelDay(time.Now())
 }
 
-// RunKeepaliveNow 立即对所有账号刷新 token 的人工入口（/admin/tasks/keepalive/run、测试）。
+// RunKeepaliveNow 立即执行按需 token 保活（/admin/tasks/keepalive/run、测试）。
 func (s *Scheduler) RunKeepaliveNow() { s.runKeepalive(triggerManual) }
 
-// runKeepalive 对所有账号刷新 token；session 死亡的自动禁用。
+// runKeepalive 只刷新临近到期或久未轮换的 token；session 死亡的自动禁用。
 // 12153 禁用走 Pool.NoteSessionDead 的**连续计数**语义：一次刷新失败不再立即杀号，
 // 连续 sessionDeadThreshold 次（3 次）才禁用（P0-1：13 个 disabled 号全是历史误判）。
 // 刷新成功 → ClearSessionDead 清计数（错误判定的账号有复活路径）。
@@ -1038,16 +1038,25 @@ func (s *Scheduler) runKeepaliveContext(ctx context.Context, trigger string) {
 			t.skipped++
 			continue
 		}
-		if ctx.Err() != nil || (!first && !sleepCtx(ctx, s.accountGap(ctx, 0))) {
+		if !keepaliveRefreshDue(a, time.Now()) {
+			t.skipped++
+			continue
+		}
+		if ctx.Err() != nil || (!first && !sleepCtx(ctx, s.accountGap(ctx, 2*time.Second))) {
 			break
 		}
 		first = false
 		t.total++
 		if err := s.cfg.Upstream.RefreshToken(a); err != nil {
-			t.fail++
 			s.cfg.Pool.NoteRefreshFail(st.UID, err) // P0-1 续期观测台账（只记录，不判罚）
-			log.Printf("keepalive %s: %v", logfmt.Label(st.UID, st.Nickname), err)
 			var ue *upstream.Error
+			if errors.As(err, &ue) && ue.Kind == upstream.ErrSoftRate {
+				t.skipped++
+				log.Printf("keepalive %s: rate limited upstream, skip", logfmt.Label(st.UID, st.Nickname))
+				continue
+			}
+			t.fail++
+			log.Printf("keepalive %s: %v", logfmt.Label(st.UID, st.Nickname), err)
 			if errors.As(err, &ue) && ue.Kind == upstream.ErrSessionDead {
 				if s.cfg.Pool.NoteSessionDead(st.UID) {
 					log.Printf("WARN: keepalive %s: 连续 %d 次 12153 session dead — 禁用", logfmt.Label(st.UID, st.Nickname), pool.SessionDeadThreshold())

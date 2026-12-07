@@ -321,7 +321,12 @@ func TestRunKeepaliveRecordsOutcome(t *testing.T) {
 		srv := billingAndGrowthServer(stub)
 		defer srv.Close()
 		s, _ := newTravelScheduler(t, srv, "u1", "u2")
-
+		for _, uid := range []string{"u1", "u2"} {
+			a := s.cfg.Pool.AuthByUID(uid)
+			a.Lock()
+			a.ExpiresAt = time.Now().Add(time.Hour).Unix()
+			a.Unlock()
+		}
 		s.runKeepalive(triggerSchedule)
 
 		r := s.Ledger().Runs()["keepalive"]
@@ -337,7 +342,7 @@ func TestRunKeepaliveRecordsOutcome(t *testing.T) {
 		defer srv.Close()
 
 		p := pool.New("")
-		p.Add(&auth.Auth{UID: "u1", AccessToken: "at", RefreshToken: "rt", ExpiresAt: 9999999999})
+		p.Add(&auth.Auth{UID: "u1", AccessToken: "at", RefreshToken: "rt", ExpiresAt: time.Now().Add(time.Hour).Unix()})
 		up := &upstream.Client{HTTP: srv.Client(), ChatBaseCN: srv.URL, BillingBaseCN: srv.URL}
 		s := New(Config{Pool: p, Upstream: up, RetryDelayMinutes: 10, RetryMaxPerDay: 1})
 
@@ -362,7 +367,7 @@ func TestRunKeepaliveSkipsDisabledAndCredentialLess(t *testing.T) {
 	defer srv.Close()
 
 	p := pool.New("")
-	p.Add(&auth.Auth{UID: "u1", AccessToken: "at", RefreshToken: "rt", ExpiresAt: 9999999999})
+	p.Add(&auth.Auth{UID: "u1", AccessToken: "at", RefreshToken: "rt", ExpiresAt: time.Now().Add(time.Hour).Unix()})
 	p.Add(&auth.Auth{UID: "u2", AccessToken: "at"}) // 无 refresh token
 	p.Add(&auth.Auth{UID: "u3", AccessToken: "at", RefreshToken: "rt", ExpiresAt: 9999999999})
 	p.Disable("u3", "test")
