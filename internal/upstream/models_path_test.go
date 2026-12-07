@@ -32,6 +32,42 @@ func modelsBodyCLI(ids ...string) string {
 	return sb.String()
 }
 
+func TestV3ModelsUserAgent(t *testing.T) {
+	for _, domain := range []string{"", "www.workbuddy.ai"} {
+		for _, override := range []string{"", "CustomClient/1.0"} {
+			t.Run(domain+"/"+override, func(t *testing.T) {
+				a := &auth.Auth{Domain: domain}
+				want := "WorkBuddy/6.0.0 WorkBuddy/6.0.0 CLI/9.9.9"
+				if a.IsGlobal() {
+					want = "WorkBuddy/6.0.0 WorkBuddy AI/6.0.0 CLI/9.9.9"
+				}
+				if override != "" {
+					want = override
+				}
+				c := &Client{
+					HTTP: &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+						if ua := r.Header.Get("User-Agent"); ua != want {
+							t.Errorf("UA=%q want %q", ua, want)
+						}
+						return jsonResp(200, modelsBodyCLI("test-model")), nil
+					})},
+					ChatBaseCN: "https://chat.example", ChatBaseGlobal: "https://global.example",
+					GlobalEnabled: true, ClientVersion: "6.0.0", CliVersion: "9.9.9",
+					UserAgent: override,
+				}
+				if _, err := c.fetchV3Models(a); err != nil {
+					t.Fatal(err)
+				}
+				if a.IsGlobal() {
+					if _, _, _, _, err := c.globalModelsOnce(a, v3ConfigPath); err != nil {
+						t.Fatal(err)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestModelsPathCNUnchanged(t *testing.T) {
 	auth.SetGlobalEnabled(true)
 	t.Cleanup(func() { auth.SetGlobalEnabled(true) })

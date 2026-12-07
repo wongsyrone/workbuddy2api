@@ -77,7 +77,7 @@ func (c *Client) agentToolSearchBase(a *auth.Auth) string {
 // 15001 等由调用方按 IsQuotaExhausted 处置）。
 //
 // 头体系与官方 CLI WebSearchTool.performWebSearch 对齐：
-//   - CommonHeaders：UA 三段式 / Origin/Referer / X-Requested-With /
+//   - CommonHeaders：UA（ua_style 默认桌面单段式）/ Origin/Referer / X-Requested-With /
 //     X-CodeBuddy-Request / Accept-Language / X-Machine-ID / X-Session-ID
 //   - injectAttribution：X-Agent-Purpose / X-Product / X-IDE-*（用量归因）
 //   - Authorization: Bearer accessToken（搜索是账号业务面，非匿名接口）

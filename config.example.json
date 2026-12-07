@@ -82,6 +82,7 @@
     "header_timeout_seconds": 120,
     "idle_timeout_seconds": 300,
     "user_agent": "",
+    "ua_style": "desktop",
     "client_version": "",
     "cli_version": "",
     "device_token": "",

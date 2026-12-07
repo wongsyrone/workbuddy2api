@@ -150,18 +150,21 @@ type Config struct {
 		HeaderTimeoutSeconds int `json:"header_timeout_seconds"`
 		// IdleTimeoutSeconds 聊天 SSE 流中空闲上限（活跃吐数据续命不掐）；<=0 回落默认 300。
 		IdleTimeoutSeconds int `json:"idle_timeout_seconds"`
-		// UserAgent 出站 User-Agent 显式覆盖（非空时全路径生效，优先于默认三段式）。
+		// UserAgent 出站 User-Agent 显式覆盖（非空时全路径生效，优先于 ua_style）。
 		// 全部出站请求生效：chat/refresh/checkin/balance/report/travel/FetchModels。
 		// issue #42 深挖：官网「使用端」列基于出站请求 UA 的服务端归因，官方 WorkBuddy
-		// 桌面 UA 为 `WorkBuddy/<version>`。默认值已对齐官方（A 段变更），用户仍可配完全
+		// 桌面 UA 为单段 `WorkBuddy/<version>`。默认值已对齐官方桌面端，用户仍可配完全
 		// 自定义值改写。
 		UserAgent string `json:"user_agent"`
+		// UAStyle 默认 UA 形态：desktop 为桌面单段式，cli 为 CLI 三段式。
+		// 显式 user_agent 优先；billing/checkin 恒单段，/v3/config 恒 CLI。
+		UAStyle string `json:"ua_style"`
 		// ClientVersion WorkBuddy 客户端版本段（出站 UA 的 `WorkBuddy/<ver>` 与白名单
-		// 头组 X-IDE-Version 的取值）。空 = 内置默认（对齐官方 5.5.4 分发包）；
+		// 头组 X-IDE-Version 的取值）。空 = 内置默认（对齐官方 5.11.3 分发包）；
 		// 显式配置（如升级后的桌面包版本）则随配置走。
 		ClientVersion string `json:"client_version"`
 		// CliVersion 出站 UA 中 `CLI/<ver>` 段的版本。空 = 内置默认（对齐官方内置 CLI
-		// 2.137.1）；显式配置则随配置走。
+		// 2.63.2）；用于 CLI 形态，显式配置则随配置走。
 		CliVersion string `json:"cli_version"`
 
 		// DeviceToken 设备风控 Token（X-Device-Token 头）全局兜底。
@@ -299,10 +302,11 @@ func Default() *Config {
 	// Global.Enabled 缺省 true（纯 CN 行为不变：CN 账号恒判 cn，global base 不被使用）；
 	// ChatBase/BillingBase 缺省空（回落内置默认）。
 	c.Global.Enabled = true
-	// 出站指纹默认伪造官方 WorkBuddy 桌面端：UA 三段式 + X-IDE-* 头组
+	// 出站指纹默认伪造官方 WorkBuddy 桌面端：UA 单段式 + X-IDE-* 头组
 	// （upstream.Client 的 attributionClientName 空值也回落 WorkBuddy，双保险）；
 	// 显式 client_name="SaaS" 还原旧行为。
 	c.Upstream.ClientName = "WorkBuddy"
+	c.Upstream.UAStyle = "desktop"
 	c.Features.SanitizeBlacklistFingerprints = true
 	reasoningFallback := true
 	c.ReasoningAsContent = &reasoningFallback
@@ -416,6 +420,9 @@ func applyEnv(c *Config) {
 	}
 	if v := os.Getenv("WB2A_USER_AGENT"); v != "" {
 		c.Upstream.UserAgent = v
+	}
+	if v := os.Getenv("WB2A_UA_STYLE"); v != "" {
+		c.Upstream.UAStyle = v
 	}
 	if v := os.Getenv("WB2A_DEVICE_TOKEN"); v != "" {
 		c.Upstream.DeviceToken = v
@@ -700,6 +707,14 @@ func (c *Config) normalize() error {
 	}
 	if c.Upstream.IdleTimeoutSeconds <= 0 {
 		c.Upstream.IdleTimeoutSeconds = 300
+	}
+	switch style := strings.ToLower(strings.TrimSpace(c.Upstream.UAStyle)); style {
+	case "", "desktop":
+		c.Upstream.UAStyle = "desktop"
+	case "cli":
+		c.Upstream.UAStyle = "cli"
+	default:
+		return fmt.Errorf("upstream.ua_style: %q 不是合法值（desktop / cli）", c.Upstream.UAStyle)
 	}
 	if !strings.HasPrefix(c.Listen, ":") && !strings.Contains(c.Listen, ":") {
 		c.Listen = ":" + c.Listen
