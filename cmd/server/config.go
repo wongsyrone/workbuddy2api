@@ -35,7 +35,7 @@ type Config struct {
 	APIKey             string            `json:"api_key"`    // 空 = 不鉴权；主密钥，不限分组
 	AuthDir            string            `json:"auth_dir"`   // ./auths
 	StateFile          string            `json:"state_file"` // ./data/state.json
-	Proxies            map[string]string `json:"proxies"`
+	Proxies            config.ProxyTable `json:"proxies"`
 
 	// APIKeys 分组密钥表：每把密钥可绑定若干**业务分组**，请求命中该密钥时只在与
 	// 这些分组有交集的账号中选号。
@@ -376,7 +376,7 @@ func applyEnv(c *Config) {
 		c.ReasoningAsContent = &on
 	}
 	if v := strings.TrimSpace(os.Getenv("WB2A_PROXIES")); v != "" {
-		var table map[string]string
+		var table config.ProxyTable
 		if err := json.Unmarshal([]byte(v), &table); err == nil {
 			c.Proxies = table
 		}
@@ -563,7 +563,7 @@ func (c *Config) normalize() error {
 			}
 			u, err := url.Parse(v)
 			if err != nil {
-				return fmt.Errorf("proxies[%s]: %w", n, err)
+				return fmt.Errorf("proxies[%s]: 无法解析代理地址", n)
 			}
 			switch strings.ToLower(u.Scheme) {
 			case "http", "https", "socks5", "socks5h":
@@ -571,7 +571,7 @@ func (c *Config) normalize() error {
 				return fmt.Errorf("proxies[%s]: 不支持的协议 %q（只能是 http/https/socks5/socks5h）", n, u.Scheme)
 			}
 			if u.Host == "" {
-				return fmt.Errorf("proxies[%s]: 地址缺少主机名（%q）", n, v)
+				return fmt.Errorf("proxies[%s]: 地址缺少主机名", n)
 			}
 			clean[n] = v
 		}

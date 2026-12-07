@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"workbuddy2api/internal/config"
 )
 
 // 账号级出口线路的「非 server 入口」加载器（issue #210 补齐）。
@@ -51,7 +53,7 @@ func LoadRoutesFromFile(path string) ([]string, error) {
 		return nil, fmt.Errorf("读取配置 %s: %w", path, err)
 	}
 	var doc struct {
-		Proxies map[string]string `json:"proxies"`
+		Proxies config.ProxyTable `json:"proxies"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return nil, fmt.Errorf("解析配置 %s: %w", path, err)

@@ -4,7 +4,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"workbuddy2api/internal/auth"
 )
@@ -115,5 +117,59 @@ func TestClientForUsesAccountRoute(t *testing.T) {
 	// 未知线路 → 明确报错（且错误里带账号标签，排障时知道是哪个号）
 	if _, err := c.clientFor(&auth.Auth{UID: "u3", Nickname: "坏号", ProxyName: "nope"}, true); err == nil {
 		t.Error("未知线路必须报错")
+	}
+}
+
+func TestProxyReloadClosesIdleConnections(t *testing.T) {
+	proxy := startIdleConnTracker(t)
+	ConfigureProxies(map[string]string{"route": proxy.URL})
+	t.Cleanup(func() { ConfigureProxies(nil) })
+	tr, err := TransportFor("route")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := (&http.Client{Transport: tr, Timeout: time.Second}).Get("http://upstream.invalid/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	ConfigureProxies(map[string]string{"route": "http://127.0.0.1:9"})
+	deadline := time.Now().Add(time.Second)
+	for proxy.idleConns() > 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if proxy.idleConns() != 0 {
+		t.Fatal("reload left old proxy connections idle")
+	}
+}
+
+func TestTransportForConcurrentReload(t *testing.T) {
+	t.Cleanup(func() { ConfigureProxies(nil) })
+	req := &http.Request{URL: &url.URL{Scheme: "https", Host: "api.example"}}
+	for round := 0; round < 200; round++ {
+		ConfigureProxies(map[string]string{"route": "http://old.example:8080"})
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for i := 0; i < 16; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				if _, err := TransportFor("route"); err != nil {
+					t.Error(err)
+				}
+			}()
+		}
+		close(start)
+		ConfigureProxies(map[string]string{"route": "http://new.example:8080"})
+		wg.Wait()
+		tr, err := TransportFor("route")
+		if err != nil {
+			t.Fatal(err)
+		}
+		u, err := tr.Proxy(req)
+		if err != nil || u.Host != "new.example:8080" {
+			t.Fatalf("reload cached old proxy: %v, %v", u, err)
+		}
 	}
 }

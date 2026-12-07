@@ -26,7 +26,7 @@ func TestLoadRoutesFromFileLoadsProxies(t *testing.T) {
 		"listen": ":7863",
 		"proxies": {
 			"yunserver": "socks5://u:p@127.0.0.1:17891",
-			"lisa": "socks5://u:p@192.0.2.10:20291"
+			"lisa": {"url":"socks5://u:p@192.0.2.10:20291","weight":30,"enabled":false}
 		}
 	}`)
 	t.Cleanup(func() { ConfigureProxies(nil) })
@@ -41,6 +41,9 @@ func TestLoadRoutesFromFileLoadsProxies(t *testing.T) {
 	// 线路必须真的能被解析成 Transport（账号 clientFor 会走这条路径）。
 	if _, err := TransportFor("yunserver"); err != nil {
 		t.Fatalf("TransportFor(yunserver): %v", err)
+	}
+	if _, err := TransportFor("lisa"); err != nil {
+		t.Fatalf("TransportFor(lisa): %v", err)
 	}
 }
 

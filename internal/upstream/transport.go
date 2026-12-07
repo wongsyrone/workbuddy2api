@@ -134,12 +134,15 @@ var routes = struct {
 	cache map[string]*http.Transport
 }{table: map[string]string{}, cache: map[string]*http.Transport{}}
 
-// ConfigureProxies 注入「线路名 → 代理地址」表（main 启动时调用一次；传 nil 清空）。
+// ConfigureProxies 整体替换「线路名 → 代理地址」表并清空连接缓存；传 nil 清空线路。
 func ConfigureProxies(table map[string]string) {
 	routes.mu.Lock()
 	defer routes.mu.Unlock()
 	routes.table = map[string]string{}
 	// 清缓存：地址改了必须重建连接池，否则旧代理连接会继续用
+	for _, tr := range routes.cache {
+		tr.CloseIdleConnections()
+	}
 	routes.cache = map[string]*http.Transport{}
 	for name, addr := range table {
 		n := strings.TrimSpace(name)
@@ -201,11 +204,12 @@ func TransportFor(name string) (*http.Transport, error) {
 	if name == "" {
 		return newTransport(), nil
 	}
-	routes.mu.RLock()
+	// 构造与发布连接池必须和热重载互斥，防止旧地址写回新表的缓存。
+	routes.mu.Lock()
+	defer routes.mu.Unlock()
 	addr, ok := routes.table[name]
 	cached := routes.cache[name]
 	known := len(routes.table)
-	routes.mu.RUnlock()
 	if !ok {
 		if known == 0 {
 			return nil, fmt.Errorf("账号绑定了出口线路 %q，但上游没有配置任何线路"+
@@ -222,12 +226,10 @@ func TransportFor(name string) (*http.Transport, error) {
 	}
 	tr := newTransport()
 	tr.Proxy = http.ProxyURL(u)
-	routes.mu.Lock()
 	if routes.cache == nil {
 		routes.cache = map[string]*http.Transport{}
 	}
 	routes.cache[name] = tr
-	routes.mu.Unlock()
 	return tr, nil
 }
 

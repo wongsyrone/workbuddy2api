@@ -1274,6 +1274,7 @@ func (c *Client) ChatStreamContext(ctx context.Context, a *auth.Auth, body []byt
 	// 不可达 cancel() 是潜伏 nil-panic，已删；chatPaths 恒非空由构造保证）。
 	chatClient, cerr := c.chatHTTPFor(a)
 	if cerr != nil {
+		logRouteConfigError(a, cerr)
 		return nil, 0, nil, cerr
 	}
 	paths := c.chatPaths(a)

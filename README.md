@@ -180,7 +180,7 @@ flowchart LR
 
 | 配置 | 默认值 | 行为 |
 |---|---|---|
-| `proxies` | `{}` | 线路名到 HTTP / HTTPS / SOCKS5 / SOCKS5H 代理地址的映射。账号文件顶层 `proxy` 写线路名；`__direct__` 强制直连，空值沿用进程级代理。未知线路报错。 |
+| `proxies` | `{}` | 线路名到 HTTP / HTTPS / SOCKS5 / SOCKS5H 代理地址的映射。值可为地址字符串或 `{"url":"...","weight":30,"enabled":true}` 对象，网关只读取 `url`。服务端约每 5 秒检查配置变更，读取或校验失败时保留旧线路。账号文件顶层 `proxy` 写线路名；`__direct__` 强制直连，空值沿用进程级代理。未知线路报错。 |
 | `reasoning_as_content` | `true` | 整轮既无正文、又无工具调用时，把 reasoning 同时作为正文输出；同时展示两个通道的客户端可能重复显示。可设 `false` 或 `WB2A_REASONING_AS_CONTENT=0` 关闭。 |
 | `upstream.gzip_body` | `true` | 对至少 64 KiB 的出站请求尝试 gzip；压缩无收益则保留原文，上游拒绝压缩或渠道校验失败时改用未压缩请求重试。 |
 | `upstream.http2` | `false` | 出站 HTTP/2 开关，也可用 `WB2A_HTTP2=true` 开启；通过标准库协商，默认保持 HTTP/1.1。开启前需验证部署网络中的 SSE 长流与代理兼容性。 |
